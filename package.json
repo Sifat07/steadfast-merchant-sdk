@@ -1,7 +1,7 @@
 {
   "name": "steadfast-merchant-sdk",
   "version": "1.0.0",
-  "description": "Unofficial, zero-dependency TypeScript SDK for the Steadfast Courier merchant API",
+  "description": "Steadfast Courier (Packzy) merchant API client for Node.js and TypeScript: unofficial, zero-dependency SDK for booking, status, returns, payouts and webhooks",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -52,16 +52,21 @@
     "prepublishOnly": "pnpm run type-check && pnpm run test && pnpm run build"
   },
   "keywords": [
-    "steadfast",
-    "packzy",
+    "bangladesh",
+    "cod",
     "courier",
     "delivery",
-    "bangladesh",
-    "shipping",
-    "logistics",
     "ecommerce",
-    "webhook",
-    "sdk"
+    "logistics",
+    "nodejs",
+    "packzy",
+    "parcel",
+    "sdk",
+    "shipping",
+    "steadfast",
+    "steadfast-courier",
+    "typescript",
+    "webhook"
   ],
   "author": "Sifat Jasim <sifatjasim@gmail.com>",
   "license": "MIT",
@@ -72,7 +77,7 @@
   "bugs": {
     "url": "https://github.com/Sifat07/steadfast-merchant-sdk/issues"
   },
-  "homepage": "https://github.com/Sifat07/steadfast-merchant-sdk#readme",
+  "homepage": "https://sifat07.github.io/steadfast-merchant-sdk/",
   "engines": {
     "node": ">=18.0.0"
   },
