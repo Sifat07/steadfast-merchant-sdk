@@ -81,7 +81,8 @@ export interface Consignment {
   exchange?: boolean;
   /**
    * Set when a service disruption may delay this parcel. It's still booked;
-   * show the message to customer service. Field types are not documented.
+   * show the message to your own customer-service team. Unverified: the
+   * guide names the fields but not their types.
    */
   service_alert?: ServiceAlert;
   /** Every new parcel starts at `in_review`. */
@@ -91,11 +92,14 @@ export interface Consignment {
   updated_at: string;
 }
 
-/** Steadfast's notice about a service disruption. The guide doesn't give types. */
+/**
+ * Steadfast's notice about a service disruption. Unverified: the guide names
+ * these fields but gives no types, so check each before using it.
+ */
 export interface ServiceAlert {
-  message?: string;
-  estimated_delay_minutes?: number | null;
-  estimated_restoration_at?: string | null;
+  message?: unknown;
+  estimated_delay_minutes?: unknown;
+  estimated_restoration_at?: unknown;
   alerts?: unknown;
   [key: string]: unknown;
 }
@@ -260,17 +264,18 @@ export interface ParcelInState extends Consignment {
 }
 
 /**
- * An item of `getParcelsInState('return_requests')`: a hub asking you to
- * agree to cancel a parcel. The guide names the fields but not their types.
+ * An item of `getParcelsInState('return_requests')`: the hub's request, with
+ * the parcel under `consignment`. Unverified: the guide names these fields
+ * but shows no example or types.
  */
 export interface HubCancelRequest {
   request_id: number | string;
   reason_id: number | string | null;
   /** The reason as written in your dashboard. */
-  reason: string;
+  reason: string | null;
   note: string | null;
-  requested_at: string;
-  consignment: ParcelInState;
+  requested_at: string | null;
+  consignment: Partial<ParcelInState>;
   [key: string]: unknown;
 }
 
@@ -356,14 +361,14 @@ export interface FraudScore {
    * The same count as merchants see it: exact below ten (`'7'`), then
    * `'10+'`, `'25+'`, `'50+'` or `'100+'`. `null` when none have finished.
    */
-  volume_range: string | null;
+  volume_range?: string | null;
   /**
    * Exact counts behind the ratios. Filled in only while you book regularly
    * (3 of the last 7 days, or more than 3 approved in 24 h); otherwise
    * `null`, which means "not shown", not 0.
    */
-  delivered_count: number | null;
-  cancelled_count: number | null;
+  delivered_count?: number | null;
+  cancelled_count?: number | null;
   total_reports: number;
   /** e.g. `{ no_response: 3, refused: 1 }`, worst first. */
   fraud_categories: Record<string, number> | [];

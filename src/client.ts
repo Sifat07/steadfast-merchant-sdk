@@ -79,8 +79,9 @@ export class SteadfastClient {
     if (!consignment) throw unexpected('create_order response has no consignment', body);
     // The guide doesn't say whether service_alert sits beside or inside
     // `consignment`; take it from either.
-    const alert = (body as { service_alert?: ServiceAlert }).service_alert;
-    return alert && !consignment.service_alert ? { ...consignment, service_alert: alert } : consignment;
+    const alert = (body as { service_alert?: unknown }).service_alert;
+    const isObject = typeof alert === 'object' && alert !== null && !Array.isArray(alert);
+    return isObject && !consignment.service_alert ? { ...consignment, service_alert: alert as ServiceAlert } : consignment;
   }
 
   /**
@@ -204,8 +205,9 @@ export class SteadfastClient {
 
   /**
    * Ask for a parcel to be brought back before it's delivered. Refused
-   * (`validation`) for a parcel already delivered or already coming back, and
-   * (`duplicate`) while an earlier request for it is still open.
+   * (`validation`) for a parcel already delivered or already coming back. A
+   * second request while one is open is also refused: `duplicate` if
+   * Steadfast's message says it already exists, otherwise `validation`.
    */
   async createReturnRequest(target: ReturnRequestTarget, reason?: string, opts?: CallOptions): Promise<ReturnRequest> {
     const keys = (['consignment_id', 'invoice', 'tracking_code'] as const).filter((k) => k in target);
@@ -255,17 +257,36 @@ export class SteadfastClient {
   /**
    * The parcels behind one dashboard figure, latest first unless
    * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
    */
   async getParcelsInState(
     state: 'return_requests',
     options?: ParcelsInStateOptions,
     opts?: CallOptions,
   ): Promise<ParcelStatePage<HubCancelRequest>>;
+  /**
+   * The parcels behind one dashboard figure, latest first unless
+   * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
+   */
   async getParcelsInState(
     state: Exclude<ParcelState, 'return_requests'>,
     options?: ParcelsInStateOptions,
     opts?: CallOptions,
   ): Promise<ParcelStatePage>;
+  /**
+   * The parcels behind one dashboard figure, latest first unless
+   * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
+   */
+  async getParcelsInState(
+    state: ParcelState,
+    options?: ParcelsInStateOptions,
+    opts?: CallOptions,
+  ): Promise<ParcelStatePage<ParcelInState | HubCancelRequest>>;
   async getParcelsInState(
     state: ParcelState,
     options: ParcelsInStateOptions = {},
@@ -518,8 +539,9 @@ function toBulkResult(row: unknown): BulkOrderResult {
     };
   }
   const errors = errorList(r.error);
-  if (typeof r.error_message === 'string' && r.error_message.trim()) errors.push(r.error_message.trim());
-  const code = typeof r.code === 'string' ? r.code : errors.find((e) => /^[A-Z][A-Z_]+$/.test(e));
+  const extra = typeof r.error_message === 'string' ? r.error_message.trim() : '';
+  if (extra && !errors.includes(extra)) errors.push(extra);
+  const code = typeof r.code === 'string' ? r.code : errors.find((e) => /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(e));
   return { ok: false, invoice, errors, ...(code ? { code } : {}) };
 }
 

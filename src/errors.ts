@@ -58,10 +58,9 @@ const DUPLICATE = /ALREADY_EXISTS|already been taken|already exists/i;
 
 export function kindFor(status: number, body: unknown): SteadfastErrorKind {
   // Steadfast says to resend the same order when it couldn't check courier
-  // availability. It marks this with a code and `retryable: true`, whatever
-  // the HTTP status.
-  const b = body as { code?: unknown; retryable?: unknown } | null | undefined;
-  if (b && typeof b === 'object' && (b.code === 'SERVICE_AVAILABILITY_UNAVAILABLE' || b.retryable === true)) {
+  // availability. Keyed on the code alone, so a stray `retryable` can't turn
+  // a 401 or 404 into something a retry loop would repeat.
+  if ((body as { code?: unknown } | null | undefined)?.code === 'SERVICE_AVAILABILITY_UNAVAILABLE') {
     return 'unavailable';
   }
   if (status === 409) return 'duplicate';

@@ -152,7 +152,7 @@ All methods are async and throw [`SteadfastError`](#errors-and-retries) on failu
 }
 ```
 
-During a service disruption the parcel is still booked, and the result carries `service_alert` (`message`, `estimated_delay_minutes`, `estimated_restoration_at`, `alerts`). Show it to customer service. The guide doesn't give these fields' types or say where the object sits, so the SDK takes it from beside or inside `consignment`.
+During a service disruption the parcel is still booked, and the result carries `service_alert` (`message`, `estimated_delay_minutes`, `estimated_restoration_at`, `alerts`). Show it to your own customer-service team. The guide doesn't give these fields' types or say where the object sits, so the SDK takes it from beside or inside `consignment`.
 
 Steadfast also replaces some characters (`<`, `>`, `;` and a few others) with spaces in names, addresses and notes. What you send isn't always exactly what comes back.
 
@@ -160,7 +160,7 @@ Steadfast also replaces some characters (`<`, `>`, `;` and a few others) with sp
 
 `POST /create_order/bulk-order/extended` — book up to 500 parcels in one call. Every order is validated before anything is sent. An order that fails validation does **not** fail the batch: it comes back as `{ ok: false, invoice, errors }` and only the valid orders are sent. If none are valid, nothing is sent. An empty list, more than 500 orders, or a duplicate invoice still throws (`validation`).
 
-A row Steadfast refuses also comes back as `{ ok: false, invoice, errors, code? }`, never as a thrown error. `code` is Steadfast's code for the row: `THIS_INVOICE_ALREADY_EXISTS` means an earlier attempt booked it, `SERVICE_AVAILABILITY_UNAVAILABLE` means resend that order shortly, and `SERVICE_TEMPORARILY_SUSPENDED` means the courier service it needs is paused (Steadfast's explanation is added to `errors`).
+A row Steadfast refuses also comes back as `{ ok: false, invoice, errors, code? }`, never as a thrown error. `code` is Steadfast's code for the row: `THIS_INVOICE_ALREADY_EXISTS` means that invoice already exists, `SERVICE_AVAILABILITY_UNAVAILABLE` means resend that order shortly, and `SERVICE_TEMPORARILY_SUSPENDED` means the courier service it needs is paused (Steadfast's explanation is added to `errors`).
 
 The call succeeds even when some orders fail. Results come back **in the order given**, one per order:
 
@@ -254,7 +254,7 @@ These read live, not cached. A business key sees only that business's parcels; a
 
 #### `getParcelsInState(state, { page, perPage, sort })`
 
-`GET /parcel_states/{state}` — the parcels behind one of those figures, latest first (`sort: 'asc'` for oldest first). `state` is one of `PARCEL_STATES`; `perPage` is 1 to 100 (Steadfast's default is 20). Returns `{ items, page, perPage, total, lastPage }`. Each item is a parcel like `createOrder` returns, except for `return_requests`: there each item is the hub's request, `{ request_id, reason_id, reason, note, requested_at, consignment }`, with the parcel under `consignment` (typed `HubCancelRequest`).
+`GET /parcel_states/{state}` — the parcels behind one of those figures, latest first (`sort: 'asc'` for oldest first). `state` is one of `PARCEL_STATES`; `perPage` is 1 to 100 (Steadfast's default is 20). Returns `{ items, page, perPage, total, lastPage }`. Each item is a parcel like `createOrder` returns, except for `return_requests`: there each item is the hub's request, `{ request_id, reason_id, reason, note, requested_at, consignment }`, with the parcel under `consignment` (the `HubCancelRequest` type).
 
 ```ts
 for (let page = 1, last = 1; page <= last; page++) {
@@ -307,7 +307,8 @@ s.delivered;    // { count: 331, cod_amount: 512300, share: 80 }; also partial, 
 
 ```ts
 { phone: '01712345678', delivery_ratio: 92, cancellation_ratio: 7, volume_band: 'high',
-  volume_range: '50+', delivered_count: 58, cancelled_count: 5, total_reports: 0, fraud_categories: [], score: null, level: null, reasons: [],
+  volume_range: '50+', delivered_count: 58, cancelled_count: 5,
+  total_reports: 0, fraud_categories: [], score: null, level: null, reasons: [],
   scoring_disabled: true, doubtful_reports: false }
 ```
 
@@ -348,7 +349,7 @@ Every failure is a `SteadfastError` with a `kind`, the `httpStatus` (if there wa
 | `unavailable` | 5xx, timeout, network failure, a non-JSON reply (e.g. a proxy page), or Steadfast's `SERVICE_AVAILABILITY_UNAVAILABLE` | Yes, **with the same invoice** |
 | `unexpected` | A response the SDK doesn't understand. Check `error.body`. | Report it |
 
-Every error also has `code` when Steadfast sent one. Switch on it, not the message: `SERVICE_TEMPORARILY_SUSPENDED` (a `validation` error) means the courier service the order needs is paused, so don't retry until Steadfast lifts it.
+Every error also has `code` when the reply has one. Switch on it, not the message: `SERVICE_TEMPORARILY_SUSPENDED` (normally a `validation` error, as the guide shows a 400) means the courier service the order needs is paused, so don't retry until Steadfast lifts it.
 
 The SDK has **no automatic retries**: whether to retry a booking is your decision. It's safe as long as you keep the invoice, because Steadfast refuses a repeat:
 
@@ -416,7 +417,7 @@ reply.status(result.httpStatus).send(result.response);
 | --- | --- | --- |
 | `delivery_status` | `DeliveryStatusEvent` | A parcel's status changed: `consignment_id`, `invoice`, `status`, `cod_amount`, `delivery_charge`, `tracking_message`, `updated_at` |
 | `tracking_update` | `TrackingUpdateEvent` | A new tracking step: `consignment_id`, `invoice`, `tracking_message`, `updated_at` |
-| `consignment_update`, `return_list_accepted`, `payment_request`, `cancel_request`, `return_request`, `pickup_request`, `user_update` | `UntypedEvent` (`{ notification_type, raw }`) | The guide now shows an example for `consignment_update` and field lists for the others, without types. Passed through as received for now. |
+| `consignment_update`, `return_list_accepted`, `payment_request`, `cancel_request`, `return_request`, `pickup_request`, `user_update` | `UntypedEvent` (`{ notification_type, raw }`) | The guide shows an example for `consignment_update`, one-line field lists for five of the others, and only a title for `user_update`. Passed through as received. |
 
 A body without `notification_type` is read as `delivery_status`: Steadfast's Laravel package documents the push in that shape, and a 400 would lose it for good.
 
@@ -452,7 +453,7 @@ Shapes come from Steadfast's 2026 in-panel guides, checked against their Laravel
 - **The `data` encoding for bulk create.** The guide says an array; the Laravel package sends a JSON string. The SDK sends the array, and if Steadfast answers 400 (nothing booked), it retries once with the string.
 - **`X-Signature` on live webhooks**, hence `requireSignature` defaulting to off.
 - **Return-status spelling.** The guide spells two statuses `…_return_proccessing`. The SDK accepts both spellings and returns `…_return_processing`.
-- **Service-disruption replies.** The HTTP status of `SERVICE_AVAILABILITY_UNAVAILABLE`, where `service_alert` sits and its field types, and the field types of a `return_requests` item aren't in the guide.
+- **Service-disruption replies.** The HTTP status of `SERVICE_AVAILABILITY_UNAVAILABLE` and `SERVICE_TEMPORARILY_SUSPENDED`, where `service_alert` sits and its field types, and the fields and paging `meta` of a `return_requests` item aren't shown in the guide.
 - **The duplicate-invoice reply on single `createOrder`.** The SDK reads `duplicate` from the message (`already exists`, `already been taken`, `ALREADY_EXISTS`); the guide shows only the bulk code.
 - **The dashboard and stats calls** (`getParcelStates`, `getParcelsInState`, `getStats`): added from the guide in December 2026, not yet called against a live account.
 - **Shapes the guide doesn't show:** `getPoliceStations`, `getPayment`, and the extra parcel fields in `getReturnRequest`. These are returned as received; list endpoints accept a bare array or a `data` / paginator wrapper.

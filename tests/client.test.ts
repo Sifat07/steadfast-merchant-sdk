@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SteadfastClient, SteadfastError, normalizeBdPhone } from '../src';
+import { PARCEL_STATES, SteadfastClient, SteadfastError, normalizeBdPhone } from '../src';
 
 type Reply = { status?: number; body: unknown };
 
@@ -409,7 +409,7 @@ describe('SteadfastClient', () => {
     });
   });
 
-  it('keeps SERVICE_TEMPORARILY_SUSPENDED a non-retryable validation error with its code', async () => {
+  it('keeps SERVICE_TEMPORARILY_SUSPENDED (a 400) non-retryable, with its code', async () => {
     const body = { status: 400, code: 'SERVICE_TEMPORARILY_SUSPENDED', message: 'Suspended', errors: { recipient_address: ['x'] } };
     const { sf } = client({ status: 400, body });
     await expect(sf.createOrder(order)).rejects.toMatchObject({
@@ -431,6 +431,26 @@ describe('SteadfastClient', () => {
     const { sf } = client({ body: { data: [item], meta: { total: 1, per_page: 20, current_page: 1, last_page: 1 } } });
     const page = await sf.getParcelsInState('return_requests');
     expect(page.items[0]?.consignment.invoice).toBe('INV-9');
+  });
+
+  it('still accepts a ParcelState variable', async () => {
+    const { sf } = client({ body: { data: [] } }, { body: { data: [] } }, { body: { data: [] } }, { body: { data: [] } });
+    for (const state of PARCEL_STATES) await sf.getParcelsInState(state);
+  });
+
+  it('does not let a stray retryable flag change a 401', async () => {
+    const { sf } = client({ status: 401, body: { message: 'Unauthenticated', retryable: true } });
+    await expect(sf.getBalance()).rejects.toMatchObject({ kind: 'auth', retryable: false });
+  });
+
+  it('only takes underscored error strings as a bulk code', async () => {
+    const { sf } = client({ body: { data: [{ invoice: 'INV-1', status: 'error', error: ['FAILED'] }] } });
+    expect(await sf.createBulkOrders([order])).toEqual([{ ok: false, invoice: 'INV-1', errors: ['FAILED'] }]);
+  });
+
+  it('ignores a service_alert that is not an object', async () => {
+    const { sf } = client({ body: { consignment, service_alert: 'oops' } });
+    expect(await sf.createOrder(order)).not.toHaveProperty('service_alert');
   });
 
   it('sorts payouts and keeps the bare page number form', async () => {
