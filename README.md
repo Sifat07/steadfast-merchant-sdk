@@ -10,7 +10,7 @@ An **unofficial**, zero-dependency TypeScript SDK for the [Steadfast Courier](ht
 
 > **Disclaimer:** community-maintained. Not affiliated with or endorsed by Steadfast Courier Ltd. Built from Steadfast's in-panel API and Webhook guides (2026), cross-checked against Steadfast's own [Laravel package](https://github.com/steadfast-it/SteadFast-Courier-Laravel-Package). See [What's verified](#whats-verified).
 
-- **Complete:** all 18 endpoints in the 2026 API guide.
+- **Complete:** 20 of the 21 endpoints in the 2026 API guide. The plain bulk-order call is left out: the SDK uses its `extended` twin, which books the same parcels and names the field that failed.
 - **Zero runtime dependencies:** Node's built-in `fetch` and `crypto`. ESM and CommonJS, with types.
 - **Fails loudly:** Steadfast *truncates* over-long values instead of rejecting them, so the SDK checks limits before sending.
 - **Safe retries:** typed errors with a `kind`. `duplicate` tells you an earlier attempt already booked the parcel.
@@ -29,6 +29,7 @@ An **unofficial**, zero-dependency TypeScript SDK for the [Steadfast Courier](ht
   - [Status and tracking](#status-and-tracking)
   - [Pickups](#pickups)
   - [Returns](#returns)
+  - [Dashboard and stats](#dashboard-and-stats)
   - [Balance and payouts](#balance-and-payouts)
   - [Lookups](#lookups)
   - [Helpers](#helpers)
@@ -229,6 +230,47 @@ Refused with `validation` (422) for a parcel already delivered or already coming
 
 `GET /get_return_request/{id}` and `GET /get_return_requests`. The list is newest first, ten per page, returned as `{ items, page }`.
 
+### Dashboard and stats
+
+These read live, not cached. A business key sees only that business's parcels; an account key sees the account's.
+
+#### `getParcelStates()`
+
+`GET /parcel_states` — the four figures at the top of your dashboard, with the COD riding on each.
+
+```ts
+{ in_review:           { count: 12, cod_amount: 18450 },   // booked, waiting for Steadfast to approve
+  delivery_processing: { count: 87, cod_amount: 142300 },  // with the rider, not yet delivered
+  cod_processing:      { count: 9,  cod_amount: 11200 },   // finished, waiting for approval
+  return_requests:     { count: 2 } }                      // a hub asks you to agree to cancel
+```
+
+`cod_processing.cod_amount` counts only delivered or partly delivered parcels (a cancelled one brings in no cash), so it can be less than their COD added up. `return_requests` are cancellations a hub is waiting for you to answer, not the returns you raise with `createReturnRequest()`.
+
+#### `getParcelsInState(state, { page, perPage, sort })`
+
+`GET /parcel_states/{state}` — the parcels behind one of those figures, latest first (`sort: 'asc'` for oldest first). `state` is one of `PARCEL_STATES`; `perPage` is 1 to 100 (Steadfast's default is 20). Returns `{ items, page, perPage, total, lastPage }`, where each item is a parcel like `createOrder` returns, plus `exchange`.
+
+```ts
+for (let page = 1, last = 1; page <= last; page++) {
+  const res = await steadfast.getParcelsInState('delivery_processing', { page, perPage: 100 });
+  last = res.lastPage;
+  for (const p of res.items) console.log(p.invoice, p.status, p.cod_amount);
+}
+```
+
+#### `getStats({ from, to })`
+
+`GET /stats` — how the parcels you booked between two dates turned out, as on your Stats page. Dates are `YYYY-MM-DD` and `to` counts in full; leave both out for the last 30 days. A malformed date, or `from` after `to`, is a `validation` error.
+
+```ts
+const s = await steadfast.getStats({ from: '2026-10-01', to: '2026-10-31' });
+s.total;        // { count: 412, cod_amount: 628450 }
+s.success_rate; // 84: whole percent delivered in full or in part
+s.cancel_rate;  // 9
+s.delivered;    // { count: 331, cod_amount: 512300, share: 80 }; also partial, cancelled, pending, approval
+```
+
 ### Balance and payouts
 
 #### `getBalance()`
@@ -401,6 +443,7 @@ Shapes come from Steadfast's 2026 in-panel guides, checked against their Laravel
 
 - **The `data` encoding for bulk create.** The guide says an array; the Laravel package sends a JSON string. The SDK sends the array, and if Steadfast answers 400 (nothing booked), it retries once with the string.
 - **`X-Signature` on live webhooks**, hence `requireSignature` defaulting to off.
+- **The dashboard and stats calls** (`getParcelStates`, `getParcelsInState`, `getStats`): added from the guide in December 2026, not yet called against a live account.
 - **Shapes the guide doesn't show:** `getPoliceStations`, `getPayment`, and the extra parcel fields in `getReturnRequest`. These are returned as received; list endpoints accept a bare array or a `data` / paginator wrapper.
 
 `pnpm smoke` (below) prints raw responses from your account so these can be checked. Please [open an issue](https://github.com/Sifat07/steadfast-merchant-sdk/issues) with anything that doesn't match. Remove keys and customer data first.

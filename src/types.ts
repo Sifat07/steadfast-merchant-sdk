@@ -223,6 +223,67 @@ export interface Payout {
   paid_at: string | null;
 }
 
+// ─── Parcels by state ────────────────────────────────────────────────────
+
+/** The four dashboard states `getParcelsInState()` accepts. */
+export const PARCEL_STATES = ['in_review', 'delivery_processing', 'cod_processing', 'return_requests'] as const;
+export type ParcelState = (typeof PARCEL_STATES)[number];
+
+/** A parcel as `getParcelsInState()` lists it. */
+export interface ParcelInState extends Consignment {
+  tracking_link: string;
+  exchange: boolean;
+}
+
+/** One page of `getParcelsInState()`. */
+export interface ParcelStatePage extends Page<ParcelInState> {
+  perPage: number;
+  /** Parcels in this state across all pages. */
+  total: number;
+  lastPage: number;
+}
+
+export interface StateTotal {
+  count: number;
+  /** Cash on delivery riding on these parcels, in taka. */
+  cod_amount: number;
+}
+
+/** The four dashboard figures from `getParcelStates()`. */
+export interface ParcelStates {
+  /** Booked, waiting for Steadfast to approve. */
+  in_review: StateTotal;
+  /** Approved and with the rider, not yet delivered. */
+  delivery_processing: StateTotal;
+  /** Finished by the rider, waiting for approval. COD counts delivered or partly delivered parcels only. */
+  cod_processing: StateTotal;
+  /** A hub asks you to agree to cancel these. Not the returns you raise yourself. */
+  return_requests: { count: number };
+}
+
+// ─── Stats ───────────────────────────────────────────────────────────────
+
+export interface StatsOutcome extends StateTotal {
+  /** Whole percent of all parcels booked in the range. */
+  share: number;
+}
+
+/** From `getStats()`: parcels booked between `from` and `to`, by outcome. */
+export interface Stats {
+  from: string;
+  to: string;
+  total: StateTotal;
+  /** Whole percent delivered in full or in part. */
+  success_rate: number;
+  /** Whole percent cancelled. */
+  cancel_rate: number;
+  delivered: StatsOutcome;
+  partial: StatsOutcome;
+  cancelled: StatsOutcome;
+  pending: StatsOutcome;
+  approval: StatsOutcome;
+}
+
 // ─── Lookups ─────────────────────────────────────────────────────────────
 
 /** Unverified: the guide doesn't show this shape. */
