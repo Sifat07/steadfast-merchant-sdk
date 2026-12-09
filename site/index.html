@@ -38,7 +38,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 <body>
 <main>
   <h1>Steadfast Courier API for Node.js and TypeScript</h1>
-  <p class="lede">steadfast-merchant-sdk is an unofficial TypeScript client for the Steadfast Courier (Packzy) merchant API, with no runtime dependencies. It covers the 2026 API guide: booking, status, returns, pickups, payouts, fraud check and webhooks.</p>
+  <p class="lede">steadfast-merchant-sdk is an unofficial TypeScript client for the Steadfast Courier (Packzy) merchant API, with no runtime dependencies. It covers 20 of the 21 endpoints in the 2026 API guide: booking, status, dashboard totals and stats, returns, pickups, payouts, fraud check and webhooks.</p>
   <ul class="links">
     <li><a href="https://github.com/Sifat07/steadfast-merchant-sdk">GitHub</a></li>
     <li><a href="https://www.npmjs.com/package/steadfast-merchant-sdk">npm</a></li>
@@ -95,6 +95,9 @@ parcel.status;        // &#x27;in_review&#x27;: every parcel starts here</code><
       <li><code>getStatusByTrackingCode()</code></li>
       <li><code>getStatusWithReturnByConsignmentId()</code></li>
       <li><code>getTrackingByInvoice()</code></li>
+      <li><code>getParcelStates()</code></li>
+      <li><code>getParcelsInState()</code></li>
+      <li><code>getStats()</code></li>
       <li><code>createPickupRequest()</code></li>
       <li><code>createReturnRequest()</code></li>
       <li><code>getReturnRequest()</code></li>

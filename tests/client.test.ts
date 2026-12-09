@@ -308,6 +308,82 @@ describe('SteadfastClient', () => {
     expect(await sf.getBalance()).toBe(1520.5);
   });
 
+  it('reads the dashboard parcel states', async () => {
+    const states = {
+      in_review: { count: 12, cod_amount: 18450 },
+      delivery_processing: { count: 87, cod_amount: 142300 },
+      cod_processing: { count: 9, cod_amount: 11200 },
+      return_requests: { count: 2 },
+    };
+    const { sf, call } = client({ body: { status: 200, states } });
+    expect(await sf.getParcelStates()).toEqual(states);
+    expect(call().url).toMatch(/\/parcel_states$/);
+  });
+
+  it('throws unexpected when parcel_states has no states', async () => {
+    const { sf } = client({ body: { status: 200 } });
+    await expect(sf.getParcelStates()).rejects.toMatchObject({ kind: 'unexpected' });
+  });
+
+  it('lists parcels in one state with paging and sort', async () => {
+    const parcel = { consignment_id: 1424107, invoice: 'ORD-10231', status: 'pending', exchange: false };
+    const meta = { total: 87, per_page: 50, current_page: 2, last_page: 2, sort: 'asc' };
+    const { sf, call } = client({ body: { status: 200, state: 'delivery_processing', data: [parcel], meta } });
+    const page = await sf.getParcelsInState('delivery_processing', { page: 2, perPage: 50, sort: 'asc' });
+    expect(page).toEqual({ items: [parcel], page: 2, perPage: 50, total: 87, lastPage: 2 });
+    expect(call().url).toMatch(/\/parcel_states\/delivery_processing\?page=2&per_page=50&sort=asc$/);
+  });
+
+  it('sends no query for the first page with defaults', async () => {
+    const { sf, call } = client({ body: { data: [], meta: { total: 0, per_page: 20, current_page: 1, last_page: 1 } } });
+    await sf.getParcelsInState('in_review');
+    expect(call().url).toMatch(/\/parcel_states\/in_review$/);
+  });
+
+  it.each([
+    ['an unknown state', () => ['returned' as never, {}]],
+    ['perPage over 100', () => ['in_review', { perPage: 101 }]],
+    ['page 0', () => ['in_review', { page: 0 }]],
+  ] as const)('rejects %s before sending', async (_label, args) => {
+    const { sf, fetchMock } = client();
+    const [state, options] = args();
+    await expect(sf.getParcelsInState(state as never, options as never)).rejects.toMatchObject({ kind: 'validation' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads stats for a date range', async () => {
+    const body = {
+      status: 200, from: '2026-10-01', to: '2026-10-31',
+      total: { count: 412, cod_amount: 628450 }, success_rate: 84, cancel_rate: 9,
+      delivered: { count: 331, cod_amount: 512300, share: 80 },
+      partial: { count: 16, cod_amount: 21400, share: 4 },
+      cancelled: { count: 37, cod_amount: 52650, share: 9 },
+      pending: { count: 21, cod_amount: 33900, share: 5 },
+      approval: { count: 7, cod_amount: 8200, share: 2 },
+    };
+    const { sf, call } = client({ body });
+    const stats = await sf.getStats({ from: '2026-10-01', to: '2026-10-31' });
+    expect(stats.success_rate).toBe(84);
+    expect(stats.delivered).toEqual({ count: 331, cod_amount: 512300, share: 80 });
+    expect(stats).not.toHaveProperty('status');
+    expect(call().url).toMatch(/\/stats\?from=2026-10-01&to=2026-10-31$/);
+  });
+
+  it('asks for the default range when no dates are given', async () => {
+    const { sf, call } = client({ body: { total: { count: 0, cod_amount: 0 } } });
+    await sf.getStats();
+    expect(call().url).toMatch(/\/stats$/);
+  });
+
+  it.each([{ from: '2026-02-30' }, { to: '31/10/2026' }, { from: '2026-11-01', to: '2026-10-01' }])(
+    'rejects a bad range %j before sending',
+    async (range) => {
+      const { sf, fetchMock } = client();
+      await expect(sf.getStats(range)).rejects.toMatchObject({ kind: 'validation' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it('requires exactly one return-request target', async () => {
     const { sf, call } = client({ status: 201, body: { id: 7, consignment_id: 1, status: 'pending' } });
     await expect(sf.createReturnRequest({ invoice: 'INV-1' }, 'damaged')).resolves.toMatchObject({ id: 7 });

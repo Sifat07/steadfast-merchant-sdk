@@ -39,7 +39,7 @@ parcel.status;        // 'in_review': every parcel starts here
 
 ## Methods
 
-createOrder(), createBulkOrders(), getStatusByConsignmentId(), getStatusByInvoice(), getStatusByTrackingCode(), getStatusWithReturnByConsignmentId(), getTrackingByInvoice(), createPickupRequest(), createReturnRequest(), getReturnRequest(), getReturnRequests(), getBalance(), getPayments(), getPayment(), getPoliceStations(), getFraudScore(), ping()
+createOrder(), createBulkOrders(), getStatusByConsignmentId(), getStatusByInvoice(), getStatusByTrackingCode(), getStatusWithReturnByConsignmentId(), getTrackingByInvoice(), getParcelStates(), getParcelsInState(), getStats(), createPickupRequest(), createReturnRequest(), getReturnRequest(), getReturnRequests(), getBalance(), getPayments(), getPayment(), getPoliceStations(), getFraudScore(), ping()
 
 A failed API call throws an error with a `kind` and a `retryable` flag.
 

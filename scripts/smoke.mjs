@@ -27,6 +27,9 @@ const checks = [
   ['getBalance', () => sf.getBalance()],
   ['getReturnRequests', () => sf.getReturnRequests()],
   ['getPayments', () => sf.getPayments()],
+  ['getParcelStates', () => sf.getParcelStates()],
+  ['getParcelsInState', () => sf.getParcelsInState('in_review', { perPage: 1 })],
+  ['getStats', () => sf.getStats()],
   ['getPoliceStations', () => sf.getPoliceStations().then((list) => `${list.length} stations, first: ${JSON.stringify(list[0])}`)],
 ];
 const cid = process.env.STEADFAST_SMOKE_CONSIGNMENT_ID;

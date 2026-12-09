@@ -2,6 +2,7 @@ import { SteadfastError, kindFor } from './errors';
 import { normalizeBdPhone } from './phone';
 import {
   BULK_ORDER_LIMIT,
+  PARCEL_STATES,
   FIELD_LIMITS,
   isDeliveryStatus,
   isReturnStatus,
@@ -13,12 +14,17 @@ import {
   type DeliveryStatus,
   type FraudScore,
   type Page,
+  type ParcelInState,
+  type ParcelState,
+  type ParcelStatePage,
+  type ParcelStates,
   type PickupRequest,
   type PoliceStation,
   type Payout,
   type ReturnRequest,
   type ReturnRequestTarget,
   type ReturnStatus,
+  type Stats,
   type SteadfastConfig,
   type TrackingEvent,
 } from './types';
@@ -219,6 +225,85 @@ export class SteadfastClient {
   async getReturnRequests(page = 1, opts?: CallOptions): Promise<Page<ReturnRequest>> {
     const body = await this.request('GET', `/get_return_requests${pageQuery(page)}`, opts);
     return { items: listFrom<ReturnRequest>(body, ['data', 'return_requests'], 'get_return_requests'), page };
+  }
+
+  // ─── Parcels by state ──────────────────────────────────────────────────
+
+  /**
+   * The four figures at the top of your dashboard, read live (not cached).
+   * `cod_processing.cod_amount` counts only delivered or partly delivered
+   * parcels. `return_requests` are cancellations a hub is asking you to
+   * agree to, not the returns you raise with `createReturnRequest()`.
+   * A business key sees only that business's parcels.
+   */
+  async getParcelStates(opts?: CallOptions): Promise<ParcelStates> {
+    const body = await this.request('GET', '/parcel_states', opts);
+    const states = (body as { states?: unknown }).states;
+    if (!states || typeof states !== 'object') throw unexpected('parcel_states response has no states', body);
+    return states as ParcelStates;
+  }
+
+  /**
+   * The parcels behind one dashboard figure, latest first unless
+   * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   */
+  async getParcelsInState(
+    state: ParcelState,
+    options: { page?: number; perPage?: number; sort?: 'asc' | 'desc' } = {},
+    opts?: CallOptions,
+  ): Promise<ParcelStatePage> {
+    if (!PARCEL_STATES.includes(state)) {
+      throw new SteadfastError('validation', `state must be one of ${PARCEL_STATES.join(', ')}`);
+    }
+    const { page = 1, perPage, sort } = options;
+    if (!Number.isInteger(page) || page < 1) throw new SteadfastError('validation', 'page must be a positive whole number');
+    if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > 100)) {
+      throw new SteadfastError('validation', 'perPage must be a whole number from 1 to 100');
+    }
+    if (sort !== undefined && sort !== 'asc' && sort !== 'desc') {
+      throw new SteadfastError('validation', "sort must be 'asc' or 'desc'");
+    }
+    const query = new URLSearchParams();
+    if (page !== 1) query.set('page', String(page));
+    if (perPage !== undefined) query.set('per_page', String(perPage));
+    if (sort !== undefined) query.set('sort', sort);
+    const qs = query.toString();
+    const body = await this.request('GET', `/parcel_states/${state}${qs ? `?${qs}` : ''}`, opts);
+    const { data, meta } = body as { data?: unknown; meta?: Record<string, unknown> };
+    if (!Array.isArray(data)) throw unexpected('parcel_states response has no data list', body);
+    return {
+      items: data as ParcelInState[],
+      page: Number(meta?.current_page ?? page),
+      perPage: Number(meta?.per_page ?? perPage ?? 20),
+      total: Number(meta?.total ?? data.length),
+      lastPage: Number(meta?.last_page ?? page),
+    };
+  }
+
+  // ─── Stats ─────────────────────────────────────────────────────────────
+
+  /**
+   * How the parcels you booked between two dates turned out: counts and COD
+   * per outcome, as on your Stats page. Dates are `YYYY-MM-DD`; `to` is
+   * counted in full. Steadfast defaults to the last 30 days.
+   */
+  async getStats(range: { from?: string; to?: string } = {}, opts?: CallOptions): Promise<Stats> {
+    const query = new URLSearchParams();
+    for (const key of ['from', 'to'] as const) {
+      const value = range[key];
+      if (value === undefined) continue;
+      if (!isIsoDate(value)) throw new SteadfastError('validation', `${key} must be a date like 2026-10-31`);
+      query.set(key, value);
+    }
+    if (range.from && range.to && range.from > range.to) {
+      throw new SteadfastError('validation', 'from must not be after to');
+    }
+    const qs = query.toString();
+    const body = await this.request('GET', `/stats${qs ? `?${qs}` : ''}`, opts);
+    const total = (body as { total?: unknown }).total;
+    if (!total || typeof total !== 'object') throw unexpected('stats response has no total', body);
+    const { status: _status, ...stats } = body as Record<string, unknown>;
+    return stats as unknown as Stats;
   }
 
   // ─── Balance and payments ──────────────────────────────────────────────
@@ -461,6 +546,14 @@ function listFrom<T>(body: unknown, keys: string[], what: string): T[] {
     if (Array.isArray(nested)) return nested as T[];
   }
   throw unexpected(`${what} response has no list`, body);
+}
+
+function isIsoDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [y, mo, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(y, mo - 1, day));
+  return d.getUTCFullYear() === y && d.getUTCMonth() === mo - 1 && d.getUTCDate() === day;
 }
 
 function pageQuery(page: number): string {
