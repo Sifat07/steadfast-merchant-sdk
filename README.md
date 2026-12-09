@@ -358,7 +358,7 @@ reply.status(result.httpStatus).send(result.response);
 - **Fastify:** a buffer content-type parser scoped to the webhook route — [`examples/webhook-fastify.ts`](examples/webhook-fastify.ts)
 - **Express:** `express.raw({ type: 'application/json' })` on the route, mounted before any global `express.json()` — [`examples/webhook-express.ts`](examples/webhook-express.ts)
 
-**`requireSignature`:** the Bearer token is always required, and it's what authenticates the request. `X-Signature` is keyed with that same token, so a matching signature proves nothing the Bearer check didn't. Its recipe also comes only from Steadfast's 2026 guide, not their Laravel package or live traffic. So by default a missing or mismatched signature doesn't fail the request; it's reported as `result.signature`. Once your live events show `'valid'`, you can pass `requireSignature: true`. Don't turn it on before then: Steadfast never retries a 4xx, so a misread recipe, or a framework that re-serialises the body, would drop every event.
+**`requireSignature`:** the Bearer token is always required, and it's what authenticates the request. `X-Signature` is keyed with that same token, so a matching signature proves nothing the Bearer check didn't. Its recipe also comes only from Steadfast's 2026 guide, not their Laravel package or live traffic. So by default a missing or mismatched signature doesn't fail the request; it's reported as `result.signature`. Once your live events show `'valid'`, you can pass `requireSignature: true`. Don't turn it on before then: Steadfast never retries a 4xx, so a misread recipe, or a framework that re-serialises the body, would drop every event. It stays off by default for every 1.x release; turning it on by default would wait for 2.0.
 
 ### Events
 
