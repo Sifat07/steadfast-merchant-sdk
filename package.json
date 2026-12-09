@@ -1,6 +1,6 @@
 {
   "name": "steadfast-merchant-sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Steadfast Courier (Packzy) merchant API client for Node.js and TypeScript: unofficial, zero-dependency SDK for booking, status, returns, payouts and webhooks",
   "main": "dist/index.js",
   "module": "dist/index.mjs",

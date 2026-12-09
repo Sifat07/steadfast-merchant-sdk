@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.0.0...v1.1.0) (2026-12-09)
+
+
+### Features
+
+* add dashboard totals, parcels by state and stats ([#20](https://github.com/Sifat07/steadfast-merchant-sdk/issues/20)) ([2370390](https://github.com/Sifat07/steadfast-merchant-sdk/commit/2370390a2334eb6f4bcebbd5ec6517ac51e786d3))
+
 ## [1.0.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v0.1.2...v1.0.0) (2026-12-09)
 
 
