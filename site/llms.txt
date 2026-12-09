@@ -1,0 +1,52 @@
+# steadfast-merchant-sdk
+
+> TypeScript SDK for the Steadfast Courier (Packzy) merchant API in Node.js. Unofficial, no runtime dependencies. Booking, status, returns, pickups, payouts, fraud check and webhooks, with input checks and duplicate detection.
+
+Unofficial and community-maintained; not affiliated with Steadfast Courier. MIT licensed. Node.js 18+, ESM and CommonJS, zero runtime dependencies.
+
+Install: `npm install steadfast-merchant-sdk`
+
+## Quick start
+
+```ts
+import { SteadfastClient } from 'steadfast-merchant-sdk';
+
+const steadfast = new SteadfastClient({
+  apiKey: process.env.STEADFAST_API_KEY!,
+  secretKey: process.env.STEADFAST_SECRET_KEY!,
+});
+
+const parcel = await steadfast.createOrder({
+  invoice: 'ORD-10231',                 // your order number
+  recipient_name: 'Jahid Hasan',
+  recipient_phone: '+880 1712-345678',  // sent as 01712345678
+  recipient_address: 'House 17/1, Road 3/A, Dhanmondi, Dhaka-1209',
+  cod_amount: 1060,                     // whole taka; 0 if prepaid
+});
+
+parcel.tracking_code; // show to the customer
+parcel.status;        // 'in_review': every parcel starts here
+```
+
+## What it handles
+
+- Silent truncation: Steadfast truncates over-long values instead of rejecting them. The SDK checks length limits before sending.
+- Double booking: The SDK never retries for you. After a timeout, retry with the same invoice: Steadfast refuses repeats and the SDK throws kind duplicate, so you know the first attempt booked.
+- No sandbox: Every booking on a live key is a real parcel. To test, pass your own fetch.
+- Phone numbers: Accepts +880, spaces and dashes and sends 01XXXXXXXXX.
+- Webhooks: Checks the Bearer token and reports the X-Signature result. The signature is not enforced by default, as it isn't yet confirmed on live traffic. Returns the Idempotency-Key so you can drop retried events. Express and Fastify examples.
+- Several accounts: Never reads environment variables, so one app can serve many Steadfast accounts with their own keys.
+
+## Methods
+
+createOrder(), createBulkOrders(), getStatusByConsignmentId(), getStatusByInvoice(), getStatusByTrackingCode(), getStatusWithReturnByConsignmentId(), getTrackingByInvoice(), createPickupRequest(), createReturnRequest(), getReturnRequest(), getReturnRequests(), getBalance(), getPayments(), getPayment(), getPoliceStations(), getFraudScore(), ping()
+
+A failed API call throws an error with a `kind` and a `retryable` flag.
+
+## Links
+
+- [Docs](https://sifat07.github.io/steadfast-merchant-sdk/)
+- [README, full reference](https://github.com/Sifat07/steadfast-merchant-sdk#readme)
+- [npm](https://www.npmjs.com/package/steadfast-merchant-sdk)
+- [Write-up](https://dev.to/sifat07/two-typescript-sdks-for-pathao-and-steadfast-that-handle-what-the-docs-leave-out-2bdm)
+- [pathao-merchant-sdk](https://sifat07.github.io/pathao-merchant-sdk/): the sibling SDK
