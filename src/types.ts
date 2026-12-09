@@ -60,6 +60,8 @@ export interface CreateOrderRequest {
   /** Number of items. Defaults to 1. */
   total_lot?: number;
   delivery_type?: DeliveryType;
+  /** `true` to book an exchange parcel: the rider collects an item back. */
+  exchange?: boolean;
 }
 
 export interface Consignment {
@@ -75,11 +77,31 @@ export interface Consignment {
   item_description: string | null;
   total_lot: number;
   cod_amount: number;
+  /** Booked as an exchange parcel. */
+  exchange?: boolean;
+  /**
+   * Set when a service disruption may delay this parcel. It's still booked;
+   * show the message to your own customer-service team. Unverified: the
+   * guide names the fields but not their types.
+   */
+  service_alert?: ServiceAlert;
   /** Every new parcel starts at `in_review`. */
   status: DeliveryStatus;
   note: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * Steadfast's notice about a service disruption. Unverified: the guide names
+ * these fields but gives no types, so check each before using it.
+ */
+export interface ServiceAlert {
+  message?: unknown;
+  estimated_delay_minutes?: unknown;
+  estimated_restoration_at?: unknown;
+  alerts?: unknown;
+  [key: string]: unknown;
 }
 
 /** Max orders per bulk call. */
@@ -88,7 +110,13 @@ export const BULK_ORDER_LIMIT = 500;
 /** One bulk row, in the order you sent them. Partial success is normal. */
 export type BulkOrderResult =
   | { ok: true; invoice: string; consignment_id: number; tracking_code: string; tracking_link?: string }
-  | { ok: false; invoice: string; errors: string[] };
+  | {
+      ok: false;
+      invoice: string;
+      errors: string[];
+      /** Steadfast's code for this row, e.g. `SERVICE_AVAILABILITY_UNAVAILABLE` (resend this order shortly). */
+      code?: string;
+    };
 
 // ─── Status ──────────────────────────────────────────────────────────────
 
@@ -235,8 +263,32 @@ export interface ParcelInState extends Consignment {
   exchange: boolean;
 }
 
+/**
+ * An item of `getParcelsInState('return_requests')`: the hub's request, with
+ * the parcel under `consignment`. Unverified: the guide names these fields
+ * but shows no example or types.
+ */
+export interface HubCancelRequest {
+  request_id: number | string;
+  reason_id: number | string | null;
+  /** The reason as written in your dashboard. */
+  reason: string | null;
+  note: string | null;
+  requested_at: string | null;
+  consignment: Partial<ParcelInState>;
+  [key: string]: unknown;
+}
+
+export interface ParcelsInStateOptions {
+  page?: number;
+  /** 1 to 100. Steadfast's default is 20. */
+  perPage?: number;
+  /** `desc` (default) for latest first, `asc` for oldest first. */
+  sort?: 'asc' | 'desc';
+}
+
 /** One page of `getParcelsInState()`. */
-export interface ParcelStatePage extends Page<ParcelInState> {
+export interface ParcelStatePage<T = ParcelInState> extends Page<T> {
   perPage: number;
   /** Parcels in this state across all pages. */
   total: number;
@@ -305,6 +357,18 @@ export interface FraudScore {
   delivery_ratio: number | null;
   cancellation_ratio: number | null;
   volume_band: VolumeBand;
+  /**
+   * The same count as merchants see it: exact below ten (`'7'`), then
+   * `'10+'`, `'25+'`, `'50+'` or `'100+'`. `null` when none have finished.
+   */
+  volume_range?: string | null;
+  /**
+   * Exact counts behind the ratios. Filled in only while you book regularly
+   * (3 of the last 7 days, or more than 3 approved in 24 h); otherwise
+   * `null`, which means "not shown", not 0.
+   */
+  delivered_count?: number | null;
+  cancelled_count?: number | null;
   total_reports: number;
   /** e.g. `{ no_response: 3, refused: 1 }`, worst first. */
   fraud_categories: Record<string, number> | [];

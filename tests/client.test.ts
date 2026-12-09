@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SteadfastClient, SteadfastError, normalizeBdPhone } from '../src';
+import { PARCEL_STATES, SteadfastClient, SteadfastError, normalizeBdPhone } from '../src';
 
 type Reply = { status?: number; body: unknown };
 
@@ -74,7 +74,7 @@ describe('SteadfastClient', () => {
     expect(rows).toEqual([
       { ok: true, invoice: 'INV-1', consignment_id: 1424107, tracking_code: '15BAEB8A', tracking_link: 'https://steadfast.com.bd/t/x' },
       { ok: false, invoice: 'INV-2', errors: ['The recipient phone format is invalid.'] },
-      { ok: false, invoice: 'INV-3', errors: ['THIS_INVOICE_ALREADY_EXISTS'] },
+      { ok: false, invoice: 'INV-3', errors: ['THIS_INVOICE_ALREADY_EXISTS'], code: 'THIS_INVOICE_ALREADY_EXISTS' },
     ]);
   });
 
@@ -383,6 +383,83 @@ describe('SteadfastClient', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it('accepts the guide\'s "proccessing" spelling of return statuses', async () => {
+    const { sf } = client({ body: { delivery_status: 'cancelled_return_proccessing' } });
+    expect(await sf.getStatusWithReturnByConsignmentId(1)).toBe('cancelled_return_processing');
+  });
+
+  it('sends exchange and rejects a non-boolean one', async () => {
+    const { sf, call } = client({ body: { consignment } });
+    await sf.createOrder({ ...order, exchange: true });
+    expect(call().json.exchange).toBe(true);
+    await expect(sf.createOrder({ ...order, exchange: 'yes' as never })).rejects.toMatchObject({ kind: 'validation' });
+  });
+
+  it('keeps a service_alert from beside the consignment', async () => {
+    const service_alert = { message: 'Delays in Sylhet', estimated_delay_minutes: 120 };
+    const { sf } = client({ body: { consignment, service_alert } });
+    expect((await sf.createOrder(order)).service_alert).toEqual(service_alert);
+  });
+
+  it('makes SERVICE_AVAILABILITY_UNAVAILABLE retryable and exposes the code', async () => {
+    const { sf } = client({ status: 400, body: { code: 'SERVICE_AVAILABILITY_UNAVAILABLE', retryable: true } });
+    await expect(sf.createOrder(order)).rejects.toMatchObject({
+      kind: 'unavailable', retryable: true, code: 'SERVICE_AVAILABILITY_UNAVAILABLE',
+    });
+  });
+
+  it('keeps SERVICE_TEMPORARILY_SUSPENDED (a 400) non-retryable, with its code', async () => {
+    const body = { status: 400, code: 'SERVICE_TEMPORARILY_SUSPENDED', message: 'Suspended', errors: { recipient_address: ['x'] } };
+    const { sf } = client({ status: 400, body });
+    await expect(sf.createOrder(order)).rejects.toMatchObject({
+      kind: 'validation', retryable: false, code: 'SERVICE_TEMPORARILY_SUSPENDED',
+    });
+  });
+
+  it('adds error_message and code to a failed bulk row', async () => {
+    const { sf } = client({
+      body: { data: [{ invoice: 'INV-1', status: 'error', code: 'SERVICE_TEMPORARILY_SUSPENDED', error: [], error_message: 'Paused in Sylhet' }] },
+    });
+    expect(await sf.createBulkOrders([order])).toEqual([
+      { ok: false, invoice: 'INV-1', errors: ['Paused in Sylhet'], code: 'SERVICE_TEMPORARILY_SUSPENDED' },
+    ]);
+  });
+
+  it('lists hub cancel requests for return_requests', async () => {
+    const item = { request_id: 5, reason_id: 2, reason: 'Customer moved', note: null, requested_at: '2026-12-01T10:00:00Z', consignment: { consignment_id: 9, invoice: 'INV-9' } };
+    const { sf } = client({ body: { data: [item], meta: { total: 1, per_page: 20, current_page: 1, last_page: 1 } } });
+    const page = await sf.getParcelsInState('return_requests');
+    expect(page.items[0]?.consignment.invoice).toBe('INV-9');
+  });
+
+  it('still accepts a ParcelState variable', async () => {
+    const { sf } = client({ body: { data: [] } }, { body: { data: [] } }, { body: { data: [] } }, { body: { data: [] } });
+    for (const state of PARCEL_STATES) await sf.getParcelsInState(state);
+  });
+
+  it('does not let a stray retryable flag change a 401', async () => {
+    const { sf } = client({ status: 401, body: { message: 'Unauthenticated', retryable: true } });
+    await expect(sf.getBalance()).rejects.toMatchObject({ kind: 'auth', retryable: false });
+  });
+
+  it('only takes underscored error strings as a bulk code', async () => {
+    const { sf } = client({ body: { data: [{ invoice: 'INV-1', status: 'error', error: ['FAILED'] }] } });
+    expect(await sf.createBulkOrders([order])).toEqual([{ ok: false, invoice: 'INV-1', errors: ['FAILED'] }]);
+  });
+
+  it('ignores a service_alert that is not an object', async () => {
+    const { sf } = client({ body: { consignment, service_alert: 'oops' } });
+    expect(await sf.createOrder(order)).not.toHaveProperty('service_alert');
+  });
+
+  it('sorts payouts and keeps the bare page number form', async () => {
+    const { sf, call } = client({ body: { payments: [] } }, { body: { payments: [] } });
+    await sf.getPayments({ page: 2, sort: 'desc' });
+    await sf.getPayments(3);
+    expect(call(0).url).toMatch(/\/payments\?page=2&sort=desc$/);
+    expect(call(1).url).toMatch(/\/payments\?page=3$/);
+  });
 
   it('requires exactly one return-request target', async () => {
     const { sf, call } = client({ status: 201, body: { id: 7, consignment_id: 1, status: 'pending' } });

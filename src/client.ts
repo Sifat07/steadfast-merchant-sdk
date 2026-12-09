@@ -13,8 +13,10 @@ import {
   type CreatePickupRequest,
   type DeliveryStatus,
   type FraudScore,
+  type HubCancelRequest,
   type Page,
   type ParcelInState,
+  type ParcelsInStateOptions,
   type ParcelState,
   type ParcelStatePage,
   type ParcelStates,
@@ -24,6 +26,7 @@ import {
   type ReturnRequest,
   type ReturnRequestTarget,
   type ReturnStatus,
+  type ServiceAlert,
   type Stats,
   type SteadfastConfig,
   type TrackingEvent,
@@ -74,7 +77,11 @@ export class SteadfastClient {
     const body = await this.request('POST', '/create_order', opts, validateOrder(order));
     const consignment = (body as { consignment?: Consignment }).consignment;
     if (!consignment) throw unexpected('create_order response has no consignment', body);
-    return consignment;
+    // The guide doesn't say whether service_alert sits beside or inside
+    // `consignment`; take it from either.
+    const alert = (body as { service_alert?: unknown }).service_alert;
+    const isObject = typeof alert === 'object' && alert !== null && !Array.isArray(alert);
+    return isObject && !consignment.service_alert ? { ...consignment, service_alert: alert as ServiceAlert } : consignment;
   }
 
   /**
@@ -160,7 +167,10 @@ export class SteadfastClient {
     opts?: CallOptions,
   ): Promise<DeliveryStatus | ReturnStatus> {
     const body = await this.request('GET', `/status_with_return_status_by_cid/${seg(consignmentId)}`, opts);
-    const status = (body as { delivery_status?: unknown }).delivery_status;
+    // Steadfast's guide spells two return statuses `proccessing`; accept
+    // either spelling and always return the SDK's `processing`.
+    const raw = (body as { delivery_status?: unknown }).delivery_status;
+    const status = typeof raw === 'string' ? raw.replace(/_return_proccessing$/, '_return_processing') : raw;
     if (!isDeliveryStatus(status) && !isReturnStatus(status)) {
       throw unexpected(`unrecognised delivery_status ${JSON.stringify(status)}`, body);
     }
@@ -195,8 +205,9 @@ export class SteadfastClient {
 
   /**
    * Ask for a parcel to be brought back before it's delivered. Refused
-   * (`validation`) for a parcel already delivered or already coming back, and
-   * (`duplicate`) while an earlier request for it is still open.
+   * (`validation`) for a parcel already delivered or already coming back. A
+   * second request while one is open is also refused: `duplicate` if
+   * Steadfast's message says it already exists, otherwise `validation`.
    */
   async createReturnRequest(target: ReturnRequestTarget, reason?: string, opts?: CallOptions): Promise<ReturnRequest> {
     const keys = (['consignment_id', 'invoice', 'tracking_code'] as const).filter((k) => k in target);
@@ -246,12 +257,41 @@ export class SteadfastClient {
   /**
    * The parcels behind one dashboard figure, latest first unless
    * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
+   */
+  async getParcelsInState(
+    state: 'return_requests',
+    options?: ParcelsInStateOptions,
+    opts?: CallOptions,
+  ): Promise<ParcelStatePage<HubCancelRequest>>;
+  /**
+   * The parcels behind one dashboard figure, latest first unless
+   * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
+   */
+  async getParcelsInState(
+    state: Exclude<ParcelState, 'return_requests'>,
+    options?: ParcelsInStateOptions,
+    opts?: CallOptions,
+  ): Promise<ParcelStatePage>;
+  /**
+   * The parcels behind one dashboard figure, latest first unless
+   * `sort: 'asc'`. `perPage` is 1 to 100 (Steadfast's default is 20).
+   * For `return_requests` each item is the hub's request, with the parcel
+   * under `consignment`.
    */
   async getParcelsInState(
     state: ParcelState,
-    options: { page?: number; perPage?: number; sort?: 'asc' | 'desc' } = {},
+    options?: ParcelsInStateOptions,
     opts?: CallOptions,
-  ): Promise<ParcelStatePage> {
+  ): Promise<ParcelStatePage<ParcelInState | HubCancelRequest>>;
+  async getParcelsInState(
+    state: ParcelState,
+    options: ParcelsInStateOptions = {},
+    opts?: CallOptions,
+  ): Promise<ParcelStatePage<ParcelInState | HubCancelRequest>> {
     if (!PARCEL_STATES.includes(state)) {
       throw new SteadfastError('validation', `state must be one of ${PARCEL_STATES.join(', ')}`);
     }
@@ -272,7 +312,7 @@ export class SteadfastClient {
     const { data, meta } = body as { data?: unknown; meta?: Record<string, unknown> };
     if (!Array.isArray(data)) throw unexpected('parcel_states response has no data list', body);
     return {
-      items: data as ParcelInState[],
+      items: data as (ParcelInState | HubCancelRequest)[],
       page: Number(meta?.current_page ?? page),
       perPage: Number(meta?.per_page ?? perPage ?? 20),
       total: Number(meta?.total ?? data.length),
@@ -316,9 +356,21 @@ export class SteadfastClient {
     return balance;
   }
 
-  /** Payouts made to you, ten per page. */
-  async getPayments(page = 1, opts?: CallOptions): Promise<Page<Payout>> {
-    const body = await this.request('GET', `/payments${pageQuery(page)}`, opts);
+  /**
+   * Payouts made to you, ten per page. Steadfast lists the **oldest first**
+   * unless you pass `sort: 'desc'`. A bare number is the page, as in 1.0.
+   */
+  async getPayments(
+    pageOrOptions: number | { page?: number; sort?: 'asc' | 'desc' } = 1,
+    opts?: CallOptions,
+  ): Promise<Page<Payout>> {
+    const { page = 1, sort } = typeof pageOrOptions === 'number' ? { page: pageOrOptions } : pageOrOptions;
+    if (sort !== undefined && sort !== 'asc' && sort !== 'desc') {
+      throw new SteadfastError('validation', "sort must be 'asc' or 'desc'");
+    }
+    let query = pageQuery(page);
+    if (sort) query += `${query ? '&' : '?'}sort=${sort}`;
+    const body = await this.request('GET', `/payments${query}`, opts);
     return { items: listFrom<Payout>(body, ['payments', 'data'], 'payments'), page };
   }
 
@@ -460,6 +512,7 @@ function validateOrder(order: CreateOrderRequest): CreateOrderRequest {
   if (order.total_lot !== undefined && (!Number.isInteger(order.total_lot) || order.total_lot < 1)) {
     fail('total_lot must be a positive whole number');
   }
+  if (order.exchange !== undefined && typeof order.exchange !== 'boolean') fail('exchange must be true or false');
   const alt = order.alternative_phone
     ? (normalizeBdPhone(order.alternative_phone) ?? fail('alternative_phone is not a valid BD mobile number'))
     : undefined;
@@ -485,7 +538,11 @@ function toBulkResult(row: unknown): BulkOrderResult {
       ...(typeof r.tracking_link === 'string' ? { tracking_link: r.tracking_link } : {}),
     };
   }
-  return { ok: false, invoice, errors: errorList(r.error) };
+  const errors = errorList(r.error);
+  const extra = typeof r.error_message === 'string' ? r.error_message.trim() : '';
+  if (extra && !errors.includes(extra)) errors.push(extra);
+  const code = typeof r.code === 'string' ? r.code : errors.find((e) => /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(e));
+  return { ok: false, invoice, errors, ...(code ? { code } : {}) };
 }
 
 /** Bulk errors arrive as an array, or as a JSON-encoded array in a string. */
