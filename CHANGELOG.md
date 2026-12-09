@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.1.0...v1.2.0) (2026-12-09)
+
+
+### Features
+
+* align with the API guide audit ([#22](https://github.com/Sifat07/steadfast-merchant-sdk/issues/22)) ([426f084](https://github.com/Sifat07/steadfast-merchant-sdk/commit/426f08489580dc1eb2a992f229ae4d7ce2892a76))
+
 ## [1.1.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.0.0...v1.1.0) (2026-12-09)
 
 
