@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v0.1.2...v1.0.0) (2026-12-09)
+
+
+### Documentation
+
+* promise requireSignature stays opt-in through 1.x ([#16](https://github.com/Sifat07/steadfast-merchant-sdk/issues/16)) ([a28c54b](https://github.com/Sifat07/steadfast-merchant-sdk/commit/a28c54bdc5eed72a5ab0ab2690bb32bb1fb5b784))
+
 ## [0.1.2](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v0.1.1...v0.1.2) (2026-10-11)
 
 
