@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.2.0...v1.3.0) (2026-12-31)
+
+
+### Features
+
+* type pickup_request and user_update webhooks ([#24](https://github.com/Sifat07/steadfast-merchant-sdk/issues/24)) ([0ff0569](https://github.com/Sifat07/steadfast-merchant-sdk/commit/0ff0569c67a4bfb988180f82e5e4ab75cd91da57))
+
 ## [1.2.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.1.0...v1.2.0) (2026-12-09)
 
 
