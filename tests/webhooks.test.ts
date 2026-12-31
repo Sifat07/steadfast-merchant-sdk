@@ -2,6 +2,8 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   handleSteadfastWebhook,
+  isPickupRequestEvent,
+  isUserUpdateEvent,
   parseSteadfastWebhook,
   signSteadfastWebhook,
   verifySteadfastWebhook,
@@ -150,6 +152,53 @@ describe('parseSteadfastWebhook', () => {
       });
     },
   );
+
+  // Shaped like live events of December 2026; every value is made up.
+  const pickupRequest = {
+    notification_type: 'pickup_request',
+    event_id: '00000000-0000-4000-8000-000000000001',
+    pickup_request_id: 1001,
+    pickup_location: 'House 1, Road 2, Dhanmondi',
+    estimated_qty: '2',
+    service_type: '1',
+    note: null,
+    status: null,
+    address_id: null,
+    business_id: null,
+    updated_at: '2026-12-01 10:00:00',
+  };
+  const userUpdate = {
+    notification_type: 'user_update',
+    event_id: '00000000-0000-4000-8000-000000000002',
+    user_id: 1,
+    changed: ['bank_ac'],
+    values: { bank_ac: '*****0000' },
+    business_id: null,
+    updated_at: '2026-12-01 10:00:00',
+  };
+
+  it('types a pickup_request with its guard, leaving raw as sent', () => {
+    const event = parseSteadfastWebhook(pickupRequest);
+    if (!isPickupRequestEvent(event)) throw new Error('not a pickup_request');
+    const id: number = event.raw.pickup_request_id;
+    expect(id).toBe(1001);
+    expect(event.raw).toEqual(pickupRequest);
+    expect(isUserUpdateEvent(event)).toBe(false);
+  });
+
+  it('types a user_update with its guard, leaving raw as sent', () => {
+    const event = parseSteadfastWebhook(userUpdate);
+    if (!isUserUpdateEvent(event)) throw new Error('not a user_update');
+    const changed: string[] = event.raw.changed;
+    expect(changed).toEqual(['bank_ac']);
+    expect(event.raw).toEqual(userUpdate);
+    expect(isPickupRequestEvent(event)).toBe(false);
+  });
+
+  it('matches neither guard for a delivery status', () => {
+    const event = parseSteadfastWebhook(deliveryStatus);
+    expect(isPickupRequestEvent(event) || isUserUpdateEvent(event)).toBe(false);
+  });
 
   it('keeps statuses as sent instead of rewriting or rejecting them', () => {
     for (const status of ['delivered_approval_pending', 'hold', 'some_future_status']) {
