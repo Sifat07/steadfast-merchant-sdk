@@ -75,7 +75,8 @@ const parcel = await steadfast.createOrder({
 });
 
 parcel.consignment_id; // 1424107 — use for API lookups
-parcel.tracking_code;  // '15BAEB8A' — show to the customer
+parcel.tracking_code;  // '15BAEB8A'
+parcel.tracking_link;  // send this to the customer, as returned
 parcel.status;         // 'in_review' — every parcel starts here
 ```
 
@@ -101,7 +102,7 @@ The client never follows redirects. `Api-Key` and `Secret-Key` are custom header
 
 The order most integrations follow. Each step links to its method below.
 
-1. **Book** with [`createOrder`](#createorderorder) or [`createBulkOrders`](#createbulkordersorders). Store `consignment_id` and `tracking_code`. On a timeout, retry with the **same invoice**.
+1. **Book** with [`createOrder`](#createorderorder) or [`createBulkOrders`](#createbulkordersorders). Store `consignment_id`, `tracking_code` and `tracking_link`. On a timeout, retry with the **same invoice**.
 2. **Get a rider** with [`createPickupRequest`](#createpickuprequestreq), unless you have scheduled pickups.
 3. **Follow it** with [webhooks](#webhooks). Status answers are cached for 60 s, so polling faster tells you nothing new.
 4. **Act on confirmed outcomes only.** `delivered_approval_pending` is the rider's report. `delivered` is Steadfast confirming it, and the COD is now owed to you ([`isFinalStatus`](#helpers)).
@@ -116,7 +117,7 @@ All methods are async and throw [`SteadfastError`](#errors-and-retries) on failu
 
 #### `createOrder(order)`
 
-`POST /create_order` — book one parcel. Returns the `Consignment`.
+`POST /create_order` — book one parcel. Returns the `Consignment`. Booking doesn't ask for a rider. Unless you have scheduled pickups, call [`createPickupRequest`](#createpickuprequestreq) as well.
 
 | Field | Type | Rules (checked before sending) |
 | --- | --- | --- |
@@ -152,6 +153,8 @@ All methods are async and throw [`SteadfastError`](#errors-and-retries) on failu
 }
 ```
 
+Give customers `tracking_link` exactly as returned. Don't build a link from `tracking_code`: the two can carry different codes, as in this example.
+
 During a service disruption the parcel is still booked, and the result carries `service_alert` (`message`, `estimated_delay_minutes`, `estimated_restoration_at`, `alerts`). Show it to your own customer-service team. The guide doesn't give these fields' types or say where the object sits, so the SDK takes it from beside or inside `consignment`.
 
 Steadfast also replaces some characters (`<`, `>`, `;` and a few others) with spaces in names, addresses and notes. What you send isn't always exactly what comes back.
@@ -180,7 +183,7 @@ The extended endpoint returns readable messages instead of codes, and honours `r
 
 #### `getStatusByConsignmentId(id)` / `getStatusByInvoice(invoice)` / `getStatusByTrackingCode(code)`
 
-`GET /status_by_cid/{id}`, `/status_by_invoice/{invoice}`, `/status_by_trackingcode/{code}` — where the parcel is now, as a [`DeliveryStatus`](#statuses). Cached by Steadfast for 60 s. If one invoice was somehow booked twice, the invoice lookup answers for the latest.
+`GET /status_by_cid/{id}`, `/status_by_invoice/{invoice}`, `/status_by_trackingcode/{code}` — where the parcel is now, as a [`DeliveryStatus`](#statuses). Cached by Steadfast for 60 s. If one invoice was somehow booked twice, the invoice lookup answers for the latest. A status not listed under [Statuses](#statuses) throws `kind: 'unexpected'`, with the raw reply in `error.body`.
 
 ```ts
 await steadfast.getStatusByConsignmentId(1424107); // 'delivered'
@@ -334,7 +337,9 @@ s.delivered;    // { count: 331, cod_amount: 512300, share: 80 }; also partial, 
 | `isDeliveryStatus(x)` / `isReturnStatus(x)` | Type guards for unknown strings |
 | `normalizeBdPhone(input)` | `'+880 1712-345678'` → `'01712345678'`, or `null` if it isn't a BD mobile |
 | `DELIVERY_STATUSES`, `RETURN_STATUSES` | Every known status, as arrays |
+| `PARCEL_STATES` | The four states `getParcelsInState` accepts |
 | `FIELD_LIMITS`, `BULK_ORDER_LIMIT` | The limits the SDK enforces |
+| `DEFAULT_BASE_URL` | The live API address used when you don't pass `baseUrl` |
 
 ## Errors and retries
 
@@ -356,6 +361,8 @@ Every error also has `code` when the reply has one. Switch on it, not the messag
 The SDK has **no automatic retries**: whether to retry a booking is your decision. It's safe as long as you keep the invoice, because Steadfast refuses a repeat:
 
 ```ts
+import { SteadfastError } from 'steadfast-merchant-sdk';
+
 try {
   await steadfast.createOrder(order);
 } catch (e) {
@@ -370,7 +377,7 @@ try {
 
 ## Webhooks
 
-In the merchant panel's **Webhook** page, set an https **Callback URL** and an **Auth token** (letters, digits and `- _ . =` only). Without a token there's nothing to verify, and this SDK refuses every request.
+In the merchant panel's **Webhook** page, set an https **Callback URL** and an **Auth token** (letters, digits and `- _ . =` only). Without a token there's nothing to verify, so `handleSteadfastWebhook` **throws** if `token` is empty. Check at startup that the token is set, or every event becomes a 500.
 
 Each request carries:
 
@@ -429,7 +436,7 @@ A body without `notification_type` is read as `delivery_status`: Steadfast's Lar
 
 Statuses are passed through exactly as sent (lower-cased). Unknown ones aren't rejected or rewritten. `consignment_id` must be a positive whole number or a digit string. Amounts may arrive as numbers or numeric strings; anything else answers 400. A missing amount is `null`, not `0`: unknown is not "collected nothing". Bookings take whole taka, but a webhook `cod_amount` is passed through as sent, fractions included, so check `Number.isInteger` before settling against it.
 
-Lower-level pieces, if you need them: `verifySteadfastWebhook(rawBody, headers, token, options)`, `parseSteadfastWebhook(body)` and `signSteadfastWebhook(rawBody, token)` (useful for tests).
+Lower-level pieces, if you need them: `verifySteadfastWebhook(rawBody, headers, token, options)`, `checkSteadfastSignature(rawBody, headers, token)`, `parseSteadfastWebhook(body)` (throws `SteadfastWebhookError` on a malformed payload) and `signSteadfastWebhook(rawBody, token)` (useful for tests).
 
 ## Statuses
 

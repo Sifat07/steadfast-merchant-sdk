@@ -1,7 +1,10 @@
 name: Release
 
-# Publishes to npm. Called by release-please.yml; a GitHub release published
-# by hand (tag vX.Y.Z matching package.json) also triggers it.
+# Publishes to npm with trusted publishing (OIDC), so there is no npm token.
+# npm checks the workflow that starts the run: the package's trusted publisher
+# must name release-please.yml, not this file. A GitHub release published by
+# hand starts this file directly, so npm refuses it unless release.yml is also
+# allowed there.
 on:
   release:
     types: [published]
@@ -13,7 +16,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing and provenance
 
 jobs:
   publish:
@@ -27,13 +30,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+          # No registry-url: it writes an .npmrc that expects a token.
       - run: pnpm install --frozen-lockfile
       - name: Tag matches package.json version
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: test "${TAG#v}" = "$(node -p "require('./package.json').version")"
+      # npm, not pnpm: trusted publishing needs npm 11.5.1 or later.
       # prepublishOnly runs type-check, test and build.
-      - run: pnpm publish --no-git-checks --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm --version
+      - run: npm publish --provenance --access public
