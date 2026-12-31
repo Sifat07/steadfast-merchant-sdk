@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.3.0...v1.3.1) (2026-12-31)
+
+
+### Continuous Integration
+
+* publish to npm with trusted publishing ([#26](https://github.com/Sifat07/steadfast-merchant-sdk/issues/26)) ([8631975](https://github.com/Sifat07/steadfast-merchant-sdk/commit/8631975329497f434a5777a288b463f7b2e59164))
+
 ## [1.3.0](https://github.com/Sifat07/steadfast-merchant-sdk/compare/v1.2.0...v1.3.0) (2026-12-31)
 
 
