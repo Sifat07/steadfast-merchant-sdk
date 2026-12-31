@@ -72,7 +72,10 @@ export class SteadfastClient {
 
   // ─── Orders ────────────────────────────────────────────────────────────
 
-  /** Book one parcel. On a live account this books a real pickup. */
+  /**
+   * Book one parcel. On a live account this is a real parcel. It doesn't ask
+   * for a rider: use `createPickupRequest()`, unless you have scheduled pickups.
+   */
   async createOrder(order: CreateOrderRequest, opts?: CallOptions): Promise<Consignment> {
     const body = await this.request('POST', '/create_order', opts, validateOrder(order));
     const consignment = (body as { consignment?: Consignment }).consignment;

@@ -90,7 +90,10 @@ export interface TrackingUpdateEvent {
   updated_at: string;
 }
 
-/** Events Steadfast lists but doesn't document a payload for yet. */
+/**
+ * Events passed through as received, under `raw`. For `pickup_request` and
+ * `user_update`, the guards below type `raw` from live events.
+ */
 export type UntypedEventType =
   | 'consignment_update' // you changed a parcel (address, COD…)
   | 'return_list_accepted' // you confirmed receipt of a return list
@@ -105,6 +108,59 @@ export interface UntypedEvent {
   raw: Record<string, unknown>;
 }
 
+/**
+ * `raw` of a `pickup_request`. Typed from live events (December 2026), as the
+ * guide has only a one-line field list. Not checked at runtime.
+ */
+export interface PickupRequestPayload {
+  event_id: string;
+  /** Presumably the `id` that `createPickupRequest()` returns; not confirmed. */
+  pickup_request_id: number;
+  pickup_location: string;
+  /** Seen as a numeric string and as `null`. */
+  estimated_qty: number | string | null;
+  /** Seen as `1` and `'1'`. */
+  service_type: number | string;
+  note: string | null;
+  /** Only seen as `null`. */
+  status: unknown;
+  /** Only seen as `null`. */
+  address_id: unknown;
+  /** Only seen as `null`. */
+  business_id: unknown;
+  /** `YYYY-MM-DD HH:mm:ss`, with no time zone. */
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface PickupRequestEvent {
+  notification_type: 'pickup_request';
+  raw: PickupRequestPayload;
+}
+
+/**
+ * `raw` of a `user_update`. Typed from live events (December 2026), not from
+ * a documented schema, and not checked at runtime.
+ */
+export interface UserUpdatePayload {
+  event_id: string;
+  user_id: number;
+  /** Names of the account fields that changed, e.g. `address` or `bank_ac`. */
+  changed: string[];
+  /** The new values, by field name. Account numbers arrived masked. */
+  values: Record<string, unknown>;
+  /** Only seen as `null`. */
+  business_id: unknown;
+  /** `YYYY-MM-DD HH:mm:ss`, with no time zone. */
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface UserUpdateEvent {
+  notification_type: 'user_update';
+  raw: UserUpdatePayload;
+}
+
 export type SteadfastWebhookEvent = DeliveryStatusEvent | TrackingUpdateEvent | UntypedEvent;
 
 export function isDeliveryStatusEvent(e: SteadfastWebhookEvent): e is DeliveryStatusEvent {
@@ -113,6 +169,16 @@ export function isDeliveryStatusEvent(e: SteadfastWebhookEvent): e is DeliverySt
 
 export function isTrackingUpdateEvent(e: SteadfastWebhookEvent): e is TrackingUpdateEvent {
   return e.notification_type === 'tracking_update';
+}
+
+/** Types `raw`. Checks the event's type only, not the fields inside. */
+export function isPickupRequestEvent(e: SteadfastWebhookEvent): e is PickupRequestEvent {
+  return e.notification_type === 'pickup_request';
+}
+
+/** Types `raw`. Checks the event's type only, not the fields inside. */
+export function isUserUpdateEvent(e: SteadfastWebhookEvent): e is UserUpdateEvent {
+  return e.notification_type === 'user_update';
 }
 
 // ─── Verification ────────────────────────────────────────────────────────

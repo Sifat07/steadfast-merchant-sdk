@@ -218,6 +218,8 @@ await steadfast.getStatusByConsignmentId(1424107); // 'delivered'
 
 Asking again for the same address while one request is pending throws `kind: 'duplicate'` (HTTP 409). It's safe to retry: you won't get two riders.
 
+The reply's `req_status` can be `null`, as in Steadfast's own example. Its values aren't documented.
+
 ### Returns
 
 #### `createReturnRequest(target, reason?)`
@@ -417,7 +419,11 @@ reply.status(result.httpStatus).send(result.response);
 | --- | --- | --- |
 | `delivery_status` | `DeliveryStatusEvent` | A parcel's status changed: `consignment_id`, `invoice`, `status`, `cod_amount`, `delivery_charge`, `tracking_message`, `updated_at` |
 | `tracking_update` | `TrackingUpdateEvent` | A new tracking step: `consignment_id`, `invoice`, `tracking_message`, `updated_at` |
-| `consignment_update`, `return_list_accepted`, `payment_request`, `cancel_request`, `return_request`, `pickup_request`, `user_update` | `UntypedEvent` (`{ notification_type, raw }`) | The guide shows an example for `consignment_update`, one-line field lists for five of the others, and only a title for `user_update`. Passed through as received. |
+| `consignment_update`, `return_list_accepted`, `payment_request`, `cancel_request`, `return_request` | `UntypedEvent` (`{ notification_type, raw }`) | The guide shows an example for `consignment_update` and one-line field lists for the others. Passed through as received. |
+| `pickup_request` | `PickupRequestEvent`, via `isPickupRequestEvent` | A pickup was requested. `raw` has `pickup_request_id`, `pickup_location`, `estimated_qty`, … |
+| `user_update` | `UserUpdateEvent`, via `isUserUpdateEvent` | Your account details changed. `raw` has `changed` (field names) and `values` (the new values). |
+
+`pickup_request` and `user_update` are also passed through as received. Their `raw` types come from live events, and nothing inside `raw` is checked, so treat the fields as hints. For example, `estimated_qty` has arrived as `'2'` and as `null`.
 
 A body without `notification_type` is read as `delivery_status`: Steadfast's Laravel package documents the push in that shape, and a 400 would lose it for good.
 
@@ -448,10 +454,11 @@ Lower-level pieces, if you need them: `verifySteadfastWebhook(rawBody, headers, 
 
 ## What's verified
 
-Shapes come from Steadfast's 2026 in-panel guides, checked against their Laravel package and two independent integrations. Not yet confirmed against a live account:
+Shapes come from Steadfast's 2026 in-panel guides, checked against their Laravel package and two independent integrations. Not yet fully confirmed against live accounts:
 
 - **The `data` encoding for bulk create.** The guide says an array; the Laravel package sends a JSON string. The SDK sends the array, and if Steadfast answers 400 (nothing booked), it retries once with the string.
 - **`X-Signature` on live webhooks**, hence `requireSignature` defaulting to off.
+- **`pickup_request` and `user_update` webhooks.** Typed from a handful of live events on one account (December 2026), so other accounts may see other fields or types.
 - **Return-status spelling.** The guide spells two statuses `…_return_proccessing`. The SDK accepts both spellings and returns `…_return_processing`.
 - **Service-disruption replies.** The HTTP status of `SERVICE_AVAILABILITY_UNAVAILABLE` and `SERVICE_TEMPORARILY_SUSPENDED`, where `service_alert` sits and its field types, and the fields and paging `meta` of a `return_requests` item aren't shown in the guide.
 - **The duplicate-invoice reply on single `createOrder`.** The SDK reads `duplicate` from the message (`already exists`, `already been taken`, `ALREADY_EXISTS`); the guide shows only the bulk code.

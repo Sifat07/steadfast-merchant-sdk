@@ -211,7 +211,8 @@ export interface PickupRequest {
   contact_number: string;
   note: string | null;
   estim_qty: number | null;
-  req_status: number;
+  /** `null` on a new request in Steadfast's API docs. Its values aren't documented. */
+  req_status: number | null;
   created_at: string;
 }
 
